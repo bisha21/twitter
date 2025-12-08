@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import generateToken from "../utils/generateToken.js";
+import ApiError from "../utils/apiError.js";
 
 export default class UserService {
     constructor(userRepository) {
@@ -10,16 +11,16 @@ export default class UserService {
         const { name, email, password, confirmPassword, address } = data;
 
         if (!name || !email || !password || !confirmPassword) {
-            throw new Error("All fields are required");
+            throw new ApiError(400, "All fields are required");
         }
 
         if (password !== confirmPassword) {
-            throw new Error("Password and confirm password do not match");
+            throw new ApiError(400, "Password and confirm password do not match");
         }
 
         const existingUser = await this.userRepository.findByEmail(email);
         if (existingUser) {
-            throw new Error("User already exists");
+            throw new ApiError(409, "User already exists");
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
@@ -42,10 +43,14 @@ export default class UserService {
 
     async login(email, password) {
         const user = await this.userRepository.findByEmail(email);
-        if (!user) throw new Error("User not found");
+        if (!user) {
+            throw new ApiError(404, "User not found");
+        }
 
         const validPassword = await bcrypt.compare(password, user.password);
-        if (!validPassword) throw new Error("Invalid password");
+        if (!validPassword) {
+            throw new ApiError(401, "Invalid password");
+        }
 
         const userData = user.toObject();
         delete userData.password;
@@ -61,12 +66,15 @@ export default class UserService {
 
     async update(id, data) {
         const user = await this.userRepository.findById(id);
-        if (!user) throw new Error("User not found");
+        if (!user) {
+            throw new ApiError(404, "User not found");
+        }
 
         if (data.password) {
             data.password = await bcrypt.hash(data.password, 10);
         }
 
-        return this.userRepository.update(id, data);
+        const updated = await this.userRepository.update(id, data);
+        return updated;
     }
 }
